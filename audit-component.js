@@ -41,192 +41,192 @@ const API = axios.create({
     timeout: 60_000,
 });
 
-// --- helpers
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const limit = pLimit(5); // concurrency to play nicely with rate limits
+const limit = pLimit(6);
+const backoff = (ms) => new Promise(r => setTimeout(r, ms));
 
+// ---- API helpers
 async function getFile(key, params = {}) {
     const { data } = await API.get(`/files/${key}`, { params });
     return data;
 }
 
 async function getFileNodes(key, ids) {
-    // Figma allows up to ~300 ids per call; we’ll batch just in case
+    // Batch page IDs; merge nodes[id].components into a single map
+    const batchSize = 100;
     const chunks = [];
-    const batchSize = 150;
-    for (let i = 0; i < ids.length; i += batchSize) {
-        chunks.push(ids.slice(i, i + batchSize));
-    }
-    const results = { nodes: {}, components: {} };
+    for (let i = 0; i < ids.length; i += batchSize) chunks.push(ids.slice(i, i + batchSize));
+
+    const all = { nodes: {}, components: {} };
     for (const chunk of chunks) {
-        const params = { ids: chunk.join(',') };
-        const { data } = await API.get(`/files/${key}/nodes`, { params });
-        Object.assign(results.nodes, data.nodes || {});
-        Object.assign(results.components, data.components || {});
-        await sleep(500); // tiny backoff
+        const { data } = await API.get(`/files/${key}/nodes`, { params: { ids: chunk.join(',') } });
+        Object.assign(all.nodes, data.nodes || {});
+        // IMPORTANT: components are nested under each node entry, not top-level
+        for (const nodeEntry of Object.values(data.nodes || {})) {
+            if (nodeEntry && nodeEntry.components) {
+                Object.assign(all.components, nodeEntry.components);
+            }
+        }
+        await backoff(80);
     }
-    return results;
+    return all;
 }
 
-async function getPublishedComponentMeta(componentKey) {
-    // Returns data including the source file key
+async function getComponentMetaByKey(componentKey) {
+    // Requires library_assets:read
     const { data } = await API.get(`/components/${componentKey}`);
     return data.meta; // { key, file_key, node_id, name, ... }
 }
 
-async function getFileName(fileKey) {
-    const { name } = await getFile(fileKey, { depth: 1 });
-    return name;
+async function getFileNameByKey(fileKey) {
+    const data = await getFile(fileKey, { depth: 1 });
+    return data.name;
 }
 
-// Walk the document tree and collect Instance nodes
-function collectInstanceNodes(node, out = []) {
+// ---- tree utils
+function collectPages(fileDocument) {
+    return (fileDocument.children || []).filter(n => n.type === 'CANVAS');
+}
+
+function walk(node, out = []) {
     if (!node) return out;
     if (node.type === 'INSTANCE') out.push(node);
-    if (node.children) {
-        for (const child of node.children) collectInstanceNodes(child, out);
-    }
+    if (node.children) for (const c of node.children) walk(c, out);
     return out;
 }
 
+// ---- main
 (async () => {
-    console.log('Fetching file...');
-    const file = await getFile(FILE_KEY);
-    const root = file.document;
+    console.log('Fetching page list…');
+    const file = await getFile(FILE_KEY, { depth: 2 }); // pages + top-level frames
+    const pages = collectPages(file.document);
+    const pageIds = pages.map(p => p.id);
 
-    console.log('Collecting instances...');
-    const instances = collectInstanceNodes(root);
+    console.log(`Fetching ${pageIds.length} page payload(s)…`);
+    const { nodes, components: pageComponentsMap } = await getFileNodes(FILE_KEY, pageIds);
+
+    // Gather all instances across all fetched pages
+    const instances = [];
+    for (const pageId of pageIds) {
+        const pageDoc = nodes?.[pageId]?.document;
+        if (!pageDoc) continue;
+        walk(pageDoc, instances);
+    }
 
     if (instances.length === 0) {
         console.log('No component instances found.');
         return;
     }
 
-    // We need to map each instance → its published component key
-    // /files/:key/nodes returns a "components" map that helps link instances to components
-    // We’ll query using the instance node IDs.
-    const instanceIds = instances.map((n) => n.id);
-    console.log(`Resolving ${instanceIds.length} instances to main components...`);
-    const { components: instanceToComponentMeta } = await getFileNodes(FILE_KEY, instanceIds);
+    // Build a map of local component node_id -> {name,key,...} (from nodes[id].components)
+    const componentNodeIdToMeta = new Map();
+    for (const [nodeId, meta] of Object.entries(pageComponentsMap || {})) {
+        componentNodeIdToMeta.set(nodeId, meta); // meta includes .key and .name for local or remote mains
+    }
 
-    // Build a map of componentKey -> { name, instanceCount, libraryFileKey, libraryName }
-    const componentUsage = new Map();
+    // Reduce: componentKey -> usage entry
+    const usage = new Map();
 
-    // Step 1: count instances by component key
     for (const inst of instances) {
-        const meta = instanceToComponentMeta[inst.id];
-        // meta may be undefined for odd edge cases (unpublished, detached, or legacy links)
-        const componentKey = meta?.key || null;
-        const componentName = meta?.name || '(unknown component)';
-        const key = componentKey || `UNRESOLVED:${componentName}`;
+        // Instances expose componentId (node id of main) in REST payload.
+        const mainNodeId = inst.componentId || inst.mainComponentId || null;
+        let compName = '(unknown component)';
+        let compKey = null;
 
-        const entry = componentUsage.get(key) || {
-            componentName,
+        if (mainNodeId && componentNodeIdToMeta.has(mainNodeId)) {
+            const meta = componentNodeIdToMeta.get(mainNodeId);
+            compName = meta.name || compName;
+            compKey = meta.key || null; // key exists for published (including remote) mains
+        }
+
+        const mapKey = compKey || `UNRESOLVED:${compName}`;
+        const entry = usage.get(mapKey) || {
+            componentName: compName,
+            componentKey: compKey,
             instanceCount: 0,
-            componentKey: componentKey,
             libraryFileKey: null,
             libraryName: null,
         };
         entry.instanceCount += 1;
-        componentUsage.set(key, entry);
+        usage.set(mapKey, entry);
     }
 
-    // Step 2: for all resolvable published components, fetch their library file key & name
-    const resolvableKeys = [...componentUsage.values()]
-        .filter((e) => e.componentKey)
-        .map((e) => e.componentKey);
+    // Resolve library file keys for all resolvable component keys
+    const distinctKeys = [...usage.values()]
+        .map(e => e.componentKey)
+        .filter(Boolean);
+    const uniqueKeys = [...new Set(distinctKeys)];
 
-    // De-dupe
-    const uniqueKeys = [...new Set(resolvableKeys)];
-
-    console.log(`Fetching metadata for ${uniqueKeys.length} published components...`);
+    console.log(`Resolving ${uniqueKeys.length} component key(s) to library files…`);
     const keyToFileKey = new Map();
 
-    await Promise.all(
-        uniqueKeys.map((k) =>
-            limit(async () => {
-                try {
-                    const meta = await getPublishedComponentMeta(k);
-                    keyToFileKey.set(k, meta.file_key);
-                } catch {
-                    // If the component isn’t published or token lacks team library scope,
-                    // leave it unresolved; it will appear under UNRESOLVED in the report.
-                }
-            })
-        )
-    );
+    await Promise.all(uniqueKeys.map(key =>
+        limit(async () => {
+            try {
+                const meta = await getComponentMetaByKey(key);
+                keyToFileKey.set(key, meta.file_key || null);
+            } catch (e) {
+                // Likely missing scope or unpublished; leave unresolved
+            }
+        })
+    ));
 
-    // Resolve library names (file names) for each file key
-    const fileKeys = [...new Set([...keyToFileKey.values()].filter(Boolean))];
+    // Resolve file names for libraries
+    const uniqueFileKeys = [...new Set([...keyToFileKey.values()].filter(Boolean))];
     const fileKeyToName = new Map();
 
-    console.log(`Fetching library names for ${fileKeys.length} files...`);
-    await Promise.all(
-        fileKeys.map((fk) =>
-            limit(async () => {
-                try {
-                    const name = await getFileName(fk);
-                    fileKeyToName.set(fk, name);
-                } catch {
-                    // leave missing
-                }
-            })
-        )
-    );
+    console.log(`Fetching ${uniqueFileKeys.length} library name(s)…`);
+    await Promise.all(uniqueFileKeys.map(fk =>
+        limit(async () => {
+            try {
+                const name = await getFileNameByKey(fk);
+                fileKeyToName.set(fk, name);
+            } catch (e) { /* ignore */ }
+        })
+    ));
 
-    // Fill in library info
-    for (const entry of componentUsage.values()) {
+    // Fill library info onto usage
+    for (const entry of usage.values()) {
         if (entry.componentKey && keyToFileKey.has(entry.componentKey)) {
-            const libKey = keyToFileKey.get(entry.componentKey);
-            entry.libraryFileKey = libKey || null;
-            entry.libraryName = (libKey && fileKeyToName.get(libKey)) || null;
+            const fk = keyToFileKey.get(entry.componentKey);
+            entry.libraryFileKey = fk || null;
+            entry.libraryName = (fk && fileKeyToName.get(fk)) || null;
         }
     }
 
-    // Produce CSV
+    // Emit CSV
     const rows = [
         ['component_name', 'component_key', 'instance_count', 'library_name', 'library_file_key'],
-        ...[...componentUsage.values()]
+        ...[...usage.values()]
             .sort((a, b) => b.instanceCount - a.instanceCount)
-            .map((e) => [
-                e.componentName,
-                e.componentKey || '',
-                e.instanceCount,
-                e.libraryName || '',
-                e.libraryFileKey || '',
-            ]),
+            .map(e => [e.componentName, e.componentKey || '', e.instanceCount, e.libraryName || '', e.libraryFileKey || '']),
     ];
 
-    const outPath = path.join(process.cwd(), `figma-library-usage-${FILE_KEY}.csv`);
+    const out = path.join(process.cwd(), `figma-library-usage-${FILE_KEY}.csv`);
     await new Promise((resolve, reject) =>
-        stringify(rows, (err, csv) => {
-            if (err) return reject(err);
-            fs.writeFileSync(outPath, csv, 'utf8');
-            resolve();
-        })
+        stringify(rows, (err, csv) => (err ? reject(err) : (fs.writeFileSync(out, csv, 'utf8'), resolve())))
     );
 
-    // Console summary grouped by library
-    const byLibrary = new Map();
-    for (const e of componentUsage.values()) {
-        const key = e.libraryName || 'UNRESOLVED / Local / Unpublished';
-        const arr = byLibrary.get(key) || [];
+    // Console summary
+    const byLib = new Map();
+    for (const e of usage.values()) {
+        const k = e.libraryName || 'UNRESOLVED / Local / Unpublished';
+        const arr = byLib.get(k) || [];
         arr.push(e);
-        byLibrary.set(key, arr);
+        byLib.set(k, arr);
     }
 
     console.log('\n=== Components by Library ===');
-    for (const [lib, arr] of byLibrary) {
+    for (const [lib, arr] of byLib) {
         const total = arr.reduce((s, e) => s + e.instanceCount, 0);
         console.log(`\n• ${lib} — ${total} instance(s)`);
         for (const e of arr.sort((a, b) => b.instanceCount - a.instanceCount).slice(0, 20)) {
-            console.log(`   - ${e.componentName} (${e.instanceCount}) ${e.componentKey ? '' : '[unpublished/remote unresolved]'}`);
+            console.log(`   - ${e.componentName} (${e.instanceCount}) ${e.componentKey ? '' : '[unresolved]'}`);
         }
         if (arr.length > 20) console.log(`   …and ${arr.length - 20} more`);
     }
 
-    console.log(`\nCSV written: ${outPath}`);
-})().catch((err) => {
+    console.log(`\nCSV written: ${out}`);
+})().catch(err => {
     console.error('Failed:', err?.response?.data || err.message);
     process.exit(1);
 });

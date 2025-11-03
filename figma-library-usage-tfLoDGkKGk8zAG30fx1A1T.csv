@@ -1,0 +1,108 @@
+component_name,component_key,instance_count,library_name,library_file_key
+🚫 badge-text,f4ca548e2a9442c8ced49cf449bead958cdca2da,439,,
+"Align=left, Type=Content, size=120",1511147b61c7553013b61a0ad3ace52fa76c0bf5,410,,
+"colorStyle=secondary, containerStyle=fill",b225f5ae80728cb5a43653285faa9ec4669e3341,287,Design system,rjtjsyYQjnmxe1gmXqMIsU
+Type=checkbox,28b94b6ecef978937c2b6853ab7157b6b200fb02,242,,
+Type=menu,c12f0d5f1deab0b5ce1cf1783de0d37c0eb88760,242,,
+"Size=small, colorStyle=secondary, containerStyle=ghost, state=Default",768ae24f539fc0be616ae113c7e29756b10723a3,141,Design system,rjtjsyYQjnmxe1gmXqMIsU
+"columns=2, type=row",3dcb2285c8a7277efba35a8f90a33cc1063324df,120,,
+status indicator/false/purple/circle,abe7dbf5ac03be5851f2abe7a8008d7ccb4839fa,108,,
+status indicator/false/orange/circle,457b690f7056c0c741796fc5f61d374e40db07e9,108,,
+"Size=medium, colorStyle=secondary, containerStyle=ghost, state=Default",5219670fa09f82a44f29fbaf0c368538d73215e6,101,Design system,rjtjsyYQjnmxe1gmXqMIsU
+"Align=left, Type=Content, size=280",7a67af7aecc929830d9d4969647a65909d0f3cef,100,,
+"active=false, ShowName=Default",ab188935ea7ef5534522cabd0c4d18d944f3660f,99,,
+"Type=default, state=Default",e8363add32149dc09ae7914ae5680724f7c4a5dc,96,,
+"colorStyle=purple, containerStyle=fill",67639dd1c1e6962e7accf955e69a0983071ff943,93,Design system,rjtjsyYQjnmxe1gmXqMIsU
+"colorStyle=secondary, containerStyle=ghost, state=Default, size=medium",815869f7159d53392ce6f591c73ed7e9c3b156f7,82,Design system,rjtjsyYQjnmxe1gmXqMIsU
+"columns=3, type=row",4427a3ac863318a92b5b2371005cc9095afe0eaf,70,,
+Property 1=Default,eec8ffcf5f8adfc66d682dc4efbff3ab57df6d77,54,,
+"Size=medium, filled=false",aaf0bc26b81e65e85b7bcdc86dbe6748833ca1bf,45,Design system,rjtjsyYQjnmxe1gmXqMIsU
+"tabs=2, active-tab=1",8f3daebc0a082adadd92d352f242fd5e3ab828bc,41,Design system,rjtjsyYQjnmxe1gmXqMIsU
+state=active,9afc338bc8f9d91c70ccda8ae5ddcf5ccd3bcd4d,41,,
+"colorStyle=primary, containerStyle=fill",d94c88c07da3cfa2fcd9f7437ba0efc8e9ac4b00,41,Design system,rjtjsyYQjnmxe1gmXqMIsU
+state=inactive,b214d3e0ceedb0bdc1b56d9cb2a48e39b7dabe88,41,,
+"colorStyle=primary, containerStyle=fill, state=Default, size=medium",7ea53cc9d06a654bc2268f922b812d2f3d767537,35,Design system,rjtjsyYQjnmxe1gmXqMIsU
+"Align=left, Type=header, size=120",bc9b922305e2799638df94be35f0f0d1bd063293,34,,
+"type=input, state=Default",464a18f9b2e4b61d53696bee9e78f701654a3311,34,Design system,rjtjsyYQjnmxe1gmXqMIsU
+"columns=4, type=row",bbb0d71246bac6c6fab6c45a9982f35a5c8340e6,30,,
+"Align=left, Type=Content, size=160",20336ad3ce7bcd3f4583c60b8e6af745b4f30c64,30,,
+"Align=left, Type=status, size=160",f1227b4502ca4dd096c41d6ecdf3c1a4017b3adb,30,,
+state=inactive,4236f7e5efe6a6d6cfafd3fdc74b287d5a98339c,27,,
+"colorStyle=secondary, containerStyle=outline, state=Default, size=medium",c2d875a3c6d42d41fb143e6b70e5f493bd12f1f0,26,Design system,rjtjsyYQjnmxe1gmXqMIsU
+Size=Default,df37e9273b3390a4747fdb57ff98be3386b7a465,26,,
+"type=success, size=medium",ec06aac0b66c561d06da7acf5575d6cfe8f336c5,24,Design system,rjtjsyYQjnmxe1gmXqMIsU
+"type=dropdown, state=Default",3233d470f14a935aee2255099150e86f2550ae34,24,Design system,rjtjsyYQjnmxe1gmXqMIsU
+data-table,c09ade503af165d74bf42d26ea73ba5209968b6d,22,Design system,rjtjsyYQjnmxe1gmXqMIsU
+Property 1=Default,c220eb83b342762eefecdb45e0b4f80f583368d4,22,,
+Property 1=new design,0fcacdac120fb865a73c82c2fd7a3c9479b6ffe6,22,Design system,rjtjsyYQjnmxe1gmXqMIsU
+icon-button/medium/disabled/ghost/Default,8638108e3580063bc7c36a2d6eb091f7f477ee1c,22,,
+Property 1=small-medium,1d2350734c0b78c581240aa1869c31cf20f2ca30,21,Design system,rjtjsyYQjnmxe1gmXqMIsU
+size=small-medium,517fefcd2217e921eb0d82697871180281a0c7e3,21,Design system,rjtjsyYQjnmxe1gmXqMIsU
+state=active,1a8c41b2ec4f85991b6b9e362abbae4f4bda35a4,21,Design system,rjtjsyYQjnmxe1gmXqMIsU
+Property 1=mid,5fa04038dc6df04ef3073e18238fa6fa8b7c5836,21,Design system,rjtjsyYQjnmxe1gmXqMIsU
+"Amount of actions=2, With CTA=true, size=medium",ac9f3f22a2405ee5c6b8debc2a1fdda725ec4c7a,21,Design system,rjtjsyYQjnmxe1gmXqMIsU
+"Layout=default, Content type=text, state=Default",8827762d918247fe95972155e24e48ed3a4bf5e6,20,Design system,rjtjsyYQjnmxe1gmXqMIsU
+"type=failed, size=medium",787395da6168f15ce3a343e458c58f65d516cd4d,20,Design system,rjtjsyYQjnmxe1gmXqMIsU
+card-header,ecf13449a471bcb6026a72afb294a50b180e75eb,20,Design system,rjtjsyYQjnmxe1gmXqMIsU
+"Align=left, Type=header, size=160",b723b72d4ab208684bfff86a7c11de1b0bbce79a,20,,
+"Amount of actions=2, With CTA=False, size=medium",d4c7ba5d5d0018d7db3914ade43a2888c3f301af,20,Design system,rjtjsyYQjnmxe1gmXqMIsU
+"colorStyle=primary, containerStyle=outline, state=Default, size=medium",9347924c1b438a29cad86b32eed290c6f34fea3b,20,Design system,rjtjsyYQjnmxe1gmXqMIsU
+"type=Numbered, amount of steps=2, active step=1",c42418ba4678537d25c459335f4612db1fd067e0,19,Design system,rjtjsyYQjnmxe1gmXqMIsU
+state=disabled,bc4daf1b01f13fbe7e363824a8c564ed6666112e,19,Design system,rjtjsyYQjnmxe1gmXqMIsU
+"colorStyle=alert, type=Default, state=Default",153368335b2c3f077c1c9078017b26f384cfdf21,17,Design system,rjtjsyYQjnmxe1gmXqMIsU
+Size=Small,c9a244c64c9dfb7236d82a2efd482504250f7c3c,16,,
+"columns=2, type=header",2ad99729c896d37751932d020d216ee078152c2b,12,,
+nr. of fields=2,c5f0b7dbbde3e44946b55a8700a9f1a7bcb7e123,11,Design system,rjtjsyYQjnmxe1gmXqMIsU
+withName=true,0f217f4fa4686bc7643d29d39b93d2cec2a579ef,11,Design system,rjtjsyYQjnmxe1gmXqMIsU
+"Layout=default, Content type=status, state=Default",3935b57c7d34f40bff547da0dd39a202680a052e,10,Design system,rjtjsyYQjnmxe1gmXqMIsU
+"columns=4, type=header",c0e10cf7fbdfb23bd629ec58b9cfd80a3ea3ef7e,10,,
+card,1b12e8a87f4dee36f4a182402cb18ee06a660c9d,10,Design system,rjtjsyYQjnmxe1gmXqMIsU
+"Align=left, Type=header, size=280",f77d5e1ab6b127ce6ac9b0ead2da565b868cb545,10,,
+Type=side nav,0f2e68c0a8ae1f3666180ddbfba54c9468170127,9,Design system,rjtjsyYQjnmxe1gmXqMIsU
+"Property 1=backoffice, expanded=false",61d5a7a716fbb70788e2ef732ab2b32cd0c203fb,9,Design system,rjtjsyYQjnmxe1gmXqMIsU
+true=Default,740264d21651248c00208970e545f21f622a1a00,9,,
+application=backoffice manager,5d0fd5c0965eca04e99ea0bbf7f8dccf62e0ab6d,9,Design system,rjtjsyYQjnmxe1gmXqMIsU
+active item=1,97345e5e2bc61fa70f166d24f770b9fa9c227628,9,Design system,rjtjsyYQjnmxe1gmXqMIsU
+"active=true, ShowName=Default",d483eee46842098658873a9df9a5d184f7bfe8de,9,,
+"Size=medium, type=image",8360f9a6ceee82af5297e720d281a065b19ee413,9,Design system,rjtjsyYQjnmxe1gmXqMIsU
+Name=William,26532ad3531b0c2dc2c9573d2188880a9ad647d8,9,,
+levels=2,78edb663b8d36cd0f48d3edee2ec6dc4363f6227,9,Design system,rjtjsyYQjnmxe1gmXqMIsU
+shape=round,1c075165a2748410a008d0f7074c673659b9b881,9,Design system,rjtjsyYQjnmxe1gmXqMIsU
+"Type=default, state=active",1422be4524cd772ffa9fd7770abff132b5a72f27,9,,
+"colorStyle=alert, containerStyle=outline",51c27b5ddc2948b252b18db1f71ecd6144e0cfd6,9,Design system,rjtjsyYQjnmxe1gmXqMIsU
+"colorStyle=alert, containerStyle=fill",2bff7c5eac546b6db2778ea12bd9ada96545f2ae,9,Design system,rjtjsyYQjnmxe1gmXqMIsU
+page-header,8c4c712411b4f2e20b5080e50a342d993e16e2c8,9,Design system,rjtjsyYQjnmxe1gmXqMIsU
+"Size=medium, colorStyle=secondary, containerStyle=outline, state=Default",8b39e14ca787f6ffcca14c5fed1128e0c3064bea,9,Design system,rjtjsyYQjnmxe1gmXqMIsU
+levels=3,016be7436d729b476e1a921f61511685ac1b1c31,9,Design system,rjtjsyYQjnmxe1gmXqMIsU
+domain header info,414e94417abd427452479592a05c39dd2560cf2b,9,,
+"items=4, active-item=1",5e5ce03b5d28606d73d123d50ebb0ffd14025ba9,9,Design system,rjtjsyYQjnmxe1gmXqMIsU
+state=active,457fdf70c1f9c602b1b08a12158031e962f7deeb,9,,
+"items=6, active-item=1",a304b146fdf98240201de1b9da1f7951314d5109,9,Design system,rjtjsyYQjnmxe1gmXqMIsU
+domain config cards,2e456acb79c7308c69eefe760ecf996ab19517ff,9,,
+"type=input, state=empty",64bef714f7f9d1b1d2f68413a245a10190c437eb,7,Design system,rjtjsyYQjnmxe1gmXqMIsU
+modal dialog message,efd43e40e3561cbab0531f2c0e9508f1b3e7d4bc,7,Design system,rjtjsyYQjnmxe1gmXqMIsU
+nr-of-items=2,eddb7b1c334280bcbec94d21624690878bedf32a,6,Design system,rjtjsyYQjnmxe1gmXqMIsU
+"Type=alert, state=Default",e35956a766aef3f309a7846da082280bd692f93c,6,,
+Property 1=1,a1f61fd453a908a1dd4e59bf4a3aec12ed8a7070,5,Design system,rjtjsyYQjnmxe1gmXqMIsU
+"selected=true, type=checkbox, Disabled=false",5a09c93aab7e87755c928df582b3ce2dbab85472,5,Design system,rjtjsyYQjnmxe1gmXqMIsU
+Status=Default,d812b1a001847275de396a66fd94c96929d4f61a,3,Design system,rjtjsyYQjnmxe1gmXqMIsU
+"type=Numbered, amount of steps=2, active step=2",06201a8009eec1c966be568e58071fda09f61a63,2,Design system,rjtjsyYQjnmxe1gmXqMIsU
+state=completed,34bb4aa94a2590f6cae8d0f3b61f3018a656df02,2,Design system,rjtjsyYQjnmxe1gmXqMIsU
+Property 1=4,88ba426392cadca3d1b76b0d6e98d14f25ac474d,2,Design system,rjtjsyYQjnmxe1gmXqMIsU
+Status=success,6ee463ccb4c3e5a6091f73154cd924459746fa2c,2,Design system,rjtjsyYQjnmxe1gmXqMIsU
+"type=success, progress=100",8476a858e0cc51c56c128b5ca0399f2bc6f3fae5,2,Design system,rjtjsyYQjnmxe1gmXqMIsU
+Status=Status4,c28d2861539b4785cf8c4e94fd9b32370a7e93eb,2,Design system,rjtjsyYQjnmxe1gmXqMIsU
+"type=alert, progress=100",42bbb03ab0631be08a7febb415467289072180c3,2,Design system,rjtjsyYQjnmxe1gmXqMIsU
+Property 1=Default,a85959c02ae735cec68dade01f9973babc7db05e,2,,
+"colorStyle=alert, containerStyle=fill, state=Default, size=medium",767a86bca8f0b3e08f470d0c73c02f1739b7bae7,2,Design system,rjtjsyYQjnmxe1gmXqMIsU
+"colorStyle=secondary, containerStyle=outline, state=Default, size=small",64aaf8d6e10e9a53268090c01367289d204335ab,2,Design system,rjtjsyYQjnmxe1gmXqMIsU
+"colorStyle=alert, containerStyle=fill, state=disabled, size=medium",b6eafa512a68dd05bb98f8bb5b043e1c47abc8a8,2,Design system,rjtjsyYQjnmxe1gmXqMIsU
+"type=input, state=error",032d13070bcc5cc7daf3a96605f72a0dac24fc0d,1,Design system,rjtjsyYQjnmxe1gmXqMIsU
+"type=primary, progress=60",42e022aada8943ad9cf0d55d2b9c9c27cce8f83a,1,Design system,rjtjsyYQjnmxe1gmXqMIsU
+Property 1=create 1,cd7ddecd74cef83797ad0109ad70de09a13284e9,1,,
+Property 1=create 2,839fe61a7cdd11afff0e1d90c1183adb4086ea81,1,,
+"type=primary, progress=10",3cc5c630b3ac82bb76d8799389d663bfdc5ed26a,1,Design system,rjtjsyYQjnmxe1gmXqMIsU
+"type=primary, progress=100",ddae696ac7f95f44389e83029001c692c8f71d81,1,Design system,rjtjsyYQjnmxe1gmXqMIsU
+Property 1=Variant2,398b9e4eaace28d418046c67545ed71db0aa89a1,1,,
+Property 1=Variant3,cdcbfbf51ee7d9999712721ccd86d9b3b5110c3e,1,,
+Property 1=Default,4c4d1537528329bc69f8e78f90ce653588961c70,1,,
