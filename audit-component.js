@@ -34,7 +34,6 @@ if (!FIGMA_TOKEN || !FILE_KEY) {
     console.error('Set FIGMA_TOKEN and FILE_KEY in environment variables.');
     process.exit(1);
 }
-
 const API = axios.create({
     baseURL: 'https://api.figma.com/v1',
     headers: { 'X-Figma-Token': FIGMA_TOKEN },
@@ -42,51 +41,54 @@ const API = axios.create({
 });
 
 const limit = pLimit(6);
-const backoff = (ms) => new Promise(r => setTimeout(r, ms));
+const nap = (ms) => new Promise(r => setTimeout(r, ms));
 
-// ---- API helpers
+// ---------- API helpers
 async function getFile(key, params = {}) {
     const { data } = await API.get(`/files/${key}`, { params });
     return data;
 }
-
-async function getFileNodes(key, ids) {
-    // Batch page IDs; merge nodes[id].components into a single map
+async function getFileNodes(fileKey, ids) {
     const batchSize = 100;
     const chunks = [];
     for (let i = 0; i < ids.length; i += batchSize) chunks.push(ids.slice(i, i + batchSize));
-
-    const all = { nodes: {}, components: {} };
+    const merged = { nodes: {}, components: {} };
     for (const chunk of chunks) {
-        const { data } = await API.get(`/files/${key}/nodes`, { params: { ids: chunk.join(',') } });
-        Object.assign(all.nodes, data.nodes || {});
-        // IMPORTANT: components are nested under each node entry, not top-level
+        const { data } = await API.get(`/files/${fileKey}/nodes`, { params: { ids: chunk.join(',') } });
+        Object.assign(merged.nodes, data.nodes || {});
+        // components live under each node entry:
         for (const nodeEntry of Object.values(data.nodes || {})) {
-            if (nodeEntry && nodeEntry.components) {
-                Object.assign(all.components, nodeEntry.components);
-            }
+            if (nodeEntry && nodeEntry.components) Object.assign(merged.components, nodeEntry.components);
         }
-        await backoff(80);
+        await nap(80);
     }
-    return all;
+    return merged;
 }
-
 async function getComponentMetaByKey(componentKey) {
-    // Requires library_assets:read
     const { data } = await API.get(`/components/${componentKey}`);
     return data.meta; // { key, file_key, node_id, name, ... }
 }
 
-async function getFileNameByKey(fileKey) {
+// Caches to avoid redundant calls
+const nodeCache = new Map(); // key: `${fileKey}:${nodeId}` -> {document: {...}}
+async function getNode(fileKey, nodeId) {
+    const cacheKey = `${fileKey}:${nodeId}`;
+    if (nodeCache.has(cacheKey)) return nodeCache.get(cacheKey);
+    const { nodes } = await getFileNodes(fileKey, [nodeId]);
+    const node = nodes?.[nodeId];
+    nodeCache.set(cacheKey, node || null);
+    return node || null;
+}
+
+async function getFileName(fileKey) {
     const data = await getFile(fileKey, { depth: 1 });
     return data.name;
 }
 
-// ---- tree utils
+// ---------- tree utils
 function collectPages(fileDocument) {
     return (fileDocument.children || []).filter(n => n.type === 'CANVAS');
 }
-
 function walk(node, out = []) {
     if (!node) return out;
     if (node.type === 'INSTANCE') out.push(node);
@@ -94,138 +96,203 @@ function walk(node, out = []) {
     return out;
 }
 
-// ---- main
+// Heuristic fallback: try to split a variant-ish name into base + variant if no componentSet
+function splitVariantish(name) {
+    if (!name) return { base: '(unknown)', variant: '' };
+    // Common patterns: "Button / Size=Small, State=Default" or "button/primary/..." or "Badge"
+    const hasPropsComma = name.includes('=') && name.includes(',');
+    if (name.includes(' / ')) {
+        const [base, ...rest] = name.split(' / ');
+        return { base: base.trim(), variant: rest.join(' / ').trim() };
+    }
+    if (name.includes('/')) {
+        const [base, ...rest] = name.split('/');
+        return { base: base.trim(), variant: rest.join('/').trim() };
+    }
+    if (hasPropsComma) {
+        return { base: name.split(',')[0].split('=')[0].trim(), variant: name.trim() };
+    }
+    return { base: name.trim(), variant: '' };
+}
+
+// ---------- main
 (async () => {
-    console.log('Fetching page list…');
-    const file = await getFile(FILE_KEY, { depth: 2 }); // pages + top-level frames
+    console.log('Fetching pages…');
+    const file = await getFile(FILE_KEY, { depth: 2 });
     const pages = collectPages(file.document);
     const pageIds = pages.map(p => p.id);
 
     console.log(`Fetching ${pageIds.length} page payload(s)…`);
     const { nodes, components: pageComponentsMap } = await getFileNodes(FILE_KEY, pageIds);
 
-    // Gather all instances across all fetched pages
+    // Gather instances on each page
     const instances = [];
     for (const pageId of pageIds) {
         const pageDoc = nodes?.[pageId]?.document;
         if (!pageDoc) continue;
         walk(pageDoc, instances);
     }
-
     if (instances.length === 0) {
         console.log('No component instances found.');
         return;
     }
 
-    // Build a map of local component node_id -> {name,key,...} (from nodes[id].components)
-    const componentNodeIdToMeta = new Map();
-    for (const [nodeId, meta] of Object.entries(pageComponentsMap || {})) {
-        componentNodeIdToMeta.set(nodeId, meta); // meta includes .key and .name for local or remote mains
-    }
+    // Map: main component nodeId in THIS file -> { name, key }
+    const nodeIdToComponentMeta = new Map(Object.entries(pageComponentsMap || {}));
 
-    // Reduce: componentKey -> usage entry
-    const usage = new Map();
+    // We’ll aggregate by a composite identity so variants roll up by base name:
+    // Identity = componentKey (if any) else mainComponentNodeId
+    const usage = new Map(); // id -> { baseName, variantName, componentKey, libraryFileKey, libraryName, instanceCount }
 
-    for (const inst of instances) {
-        // Instances expose componentId (node id of main) in REST payload.
+    // Caches for remote metas and library resolution
+    const keyToRemoteMeta = new Map(); // componentKey -> { file_key, node_id, name }
+    const keyToLibraryFileKey = new Map(); // componentKey -> file_key
+    const fileKeyToName = new Map(); // file_key -> name
+    const componentSetNameCache = new Map(); // `${fileKey}:${componentSetId}` -> name
+
+    // Resolve base+variant names for a single instance
+    async function resolveNamesForInstance(inst) {
+        // 1) Try to find the main component metadata from page map
         const mainNodeId = inst.componentId || inst.mainComponentId || null;
-        let compName = '(unknown component)';
-        let compKey = null;
+        const localMeta = mainNodeId ? nodeIdToComponentMeta.get(mainNodeId) : null;
+        const componentKey = localMeta?.key || null;         // if published
+        const variantName = localMeta?.name || '(unknown variant)';
 
-        if (mainNodeId && componentNodeIdToMeta.has(mainNodeId)) {
-            const meta = componentNodeIdToMeta.get(mainNodeId);
-            compName = meta.name || compName;
-            compKey = meta.key || null; // key exists for published (including remote) mains
+        // 2) If published (componentKey), hop to remote file to get the component set name
+        if (componentKey) {
+            if (!keyToRemoteMeta.has(componentKey)) {
+                try {
+                    const meta = await getComponentMetaByKey(componentKey); // includes file_key & node_id (of main)
+                    keyToRemoteMeta.set(componentKey, meta);
+                    keyToLibraryFileKey.set(componentKey, meta.file_key || null);
+                } catch {
+                    keyToRemoteMeta.set(componentKey, null);
+                    keyToLibraryFileKey.set(componentKey, null);
+                }
+            }
+            const remote = keyToRemoteMeta.get(componentKey);
+            if (remote && remote.file_key && remote.node_id) {
+                // fetch the main component node in its source file
+                const mainNode = await getNode(remote.file_key, remote.node_id);
+                const compDoc = mainNode?.document;
+                const componentSetId = compDoc?.componentSetId || null;
+
+                if (componentSetId) {
+                    const cacheKey = `${remote.file_key}:${componentSetId}`;
+                    if (!componentSetNameCache.has(cacheKey)) {
+                        const setNode = await getNode(remote.file_key, componentSetId);
+                        const setName = setNode?.document?.name || '(unknown)';
+                        componentSetNameCache.set(cacheKey, setName);
+                    }
+                    const baseName = componentSetNameCache.get(`${remote.file_key}:${componentSetId}`);
+                    return { baseName, variantName, componentKey, libraryFileKey: remote.file_key };
+                }
+
+                // No component set? Single component without variants—use its node name as base
+                const fallbackName = compDoc?.name || remote.name || '(unknown)';
+                const { base, variant } = splitVariantish(fallbackName);
+                return { baseName: base, variantName: variant || variantName, componentKey, libraryFileKey: remote.file_key };
+            }
+
+            // Remote meta failed — fall back to splitting the local variant name
+            const { base, variant } = splitVariantish(variantName);
+            return { baseName: base, variantName: variant, componentKey, libraryFileKey: null };
         }
 
-        const mapKey = compKey || `UNRESOLVED:${compName}`;
-        const entry = usage.get(mapKey) || {
-            componentName: compName,
-            componentKey: compKey,
-            instanceCount: 0,
-            libraryFileKey: null,
-            libraryName: null,
+        // 3) Not published (local main). Resolve base via this file’s main node -> componentSetId
+        if (mainNodeId) {
+            const mainNode = await getNode(FILE_KEY, mainNodeId);
+            const compDoc = mainNode?.document;
+            const componentSetId = compDoc?.componentSetId || null;
+            if (componentSetId) {
+                const cacheKey = `${FILE_KEY}:${componentSetId}`;
+                if (!componentSetNameCache.has(cacheKey)) {
+                    const setNode = await getNode(FILE_KEY, componentSetId);
+                    const setName = setNode?.document?.name || '(unknown)';
+                    componentSetNameCache.set(cacheKey, setName);
+                }
+                const baseName = componentSetNameCache.get(`${FILE_KEY}:${componentSetId}`);
+                return { baseName, variantName, componentKey: null, libraryFileKey: null };
+            }
+            // Single local component (no variants)
+            const fallback = compDoc?.name || variantName;
+            const { base, variant } = splitVariantish(fallback);
+            return { baseName: base, variantName: variant, componentKey: null, libraryFileKey: null };
+        }
+
+        // 4) Last resort
+        const { base, variant } = splitVariantish(variantName);
+        return { baseName: base, variantName: variant, componentKey: null, libraryFileKey: null };
+    }
+
+    console.log(`Resolving ${instances.length} instance(s) to base + variant names…`);
+    await Promise.all(instances.map(inst => limit(async () => {
+        const { baseName, variantName, componentKey, libraryFileKey } = await resolveNamesForInstance(inst);
+        // identity for grouping: prefer componentKey, else baseName+variantName pair fallback by main node id is messy;
+        // We group by componentKey when available, else by baseName + variantName string.
+        const id = componentKey || `LOCAL:${baseName}::${variantName}`;
+        const entry = usage.get(id) || {
+            baseName, variantName, componentKey: componentKey || '',
+            instanceCount: 0, libraryFileKey: libraryFileKey || '', libraryName: ''
         };
         entry.instanceCount += 1;
-        usage.set(mapKey, entry);
-    }
+        // Harmonise base/variant if multiple instances provided slightly different strings
+        if (!entry.baseName && baseName) entry.baseName = baseName;
+        if (!entry.variantName && variantName) entry.variantName = variantName;
+        if (!entry.libraryFileKey && libraryFileKey) entry.libraryFileKey = libraryFileKey;
+        usage.set(id, entry);
+    })));
 
-    // Resolve library file keys for all resolvable component keys
-    const distinctKeys = [...usage.values()]
-        .map(e => e.componentKey)
-        .filter(Boolean);
-    const uniqueKeys = [...new Set(distinctKeys)];
-
-    console.log(`Resolving ${uniqueKeys.length} component key(s) to library files…`);
-    const keyToFileKey = new Map();
-
-    await Promise.all(uniqueKeys.map(key =>
-        limit(async () => {
+    // Resolve library names
+    const libKeys = [...new Set([...usage.values()].map(e => e.libraryFileKey).filter(Boolean))];
+    await Promise.all(libKeys.map(fk => limit(async () => {
+        if (!fileKeyToName.has(fk)) {
             try {
-                const meta = await getComponentMetaByKey(key);
-                keyToFileKey.set(key, meta.file_key || null);
-            } catch (e) {
-                // Likely missing scope or unpublished; leave unresolved
-            }
-        })
-    ));
-
-    // Resolve file names for libraries
-    const uniqueFileKeys = [...new Set([...keyToFileKey.values()].filter(Boolean))];
-    const fileKeyToName = new Map();
-
-    console.log(`Fetching ${uniqueFileKeys.length} library name(s)…`);
-    await Promise.all(uniqueFileKeys.map(fk =>
-        limit(async () => {
-            try {
-                const name = await getFileNameByKey(fk);
+                const name = await getFileName(fk);
                 fileKeyToName.set(fk, name);
-            } catch (e) { /* ignore */ }
-        })
-    ));
-
-    // Fill library info onto usage
-    for (const entry of usage.values()) {
-        if (entry.componentKey && keyToFileKey.has(entry.componentKey)) {
-            const fk = keyToFileKey.get(entry.componentKey);
-            entry.libraryFileKey = fk || null;
-            entry.libraryName = (fk && fileKeyToName.get(fk)) || null;
+            } catch { /* ignore */ }
         }
+    })));
+    for (const e of usage.values()) {
+        e.libraryName = e.libraryFileKey ? (fileKeyToName.get(e.libraryFileKey) || '') : '';
     }
 
     // Emit CSV
     const rows = [
-        ['component_name', 'component_key', 'instance_count', 'library_name', 'library_file_key'],
+        ['base_component_name', 'variant_name', 'component_key', 'instance_count', 'library_name', 'library_file_key'],
         ...[...usage.values()]
             .sort((a, b) => b.instanceCount - a.instanceCount)
-            .map(e => [e.componentName, e.componentKey || '', e.instanceCount, e.libraryName || '', e.libraryFileKey || '']),
+            .map(e => [e.baseName, e.variantName, e.componentKey, e.instanceCount, e.libraryName, e.libraryFileKey]),
     ];
-
-    const out = path.join(process.cwd(), `figma-library-usage-${FILE_KEY}.csv`);
+    const outPath = path.join(process.cwd(), `figma-library-usage-${FILE_KEY}.csv`);
     await new Promise((resolve, reject) =>
-        stringify(rows, (err, csv) => (err ? reject(err) : (fs.writeFileSync(out, csv, 'utf8'), resolve())))
+        stringify(rows, (err, csv) => (err ? reject(err) : (fs.writeFileSync(outPath, csv, 'utf8'), resolve())))
     );
 
-    // Console summary
-    const byLib = new Map();
+    // Console snapshot grouped by base component
+    const byBase = new Map();
     for (const e of usage.values()) {
-        const k = e.libraryName || 'UNRESOLVED / Local / Unpublished';
-        const arr = byLib.get(k) || [];
+        const k = e.baseName || '(unknown)';
+        const arr = byBase.get(k) || [];
         arr.push(e);
-        byLib.set(k, arr);
+        byBase.set(k, arr);
     }
-
-    console.log('\n=== Components by Library ===');
-    for (const [lib, arr] of byLib) {
-        const total = arr.reduce((s, e) => s + e.instanceCount, 0);
-        console.log(`\n• ${lib} — ${total} instance(s)`);
-        for (const e of arr.sort((a, b) => b.instanceCount - a.instanceCount).slice(0, 20)) {
-            console.log(`   - ${e.componentName} (${e.instanceCount}) ${e.componentKey ? '' : '[unresolved]'}`);
+    console.log('\n=== Usage by Base Component ===');
+    for (const [base, arr] of [...byBase.entries()].sort((a,b)=> {
+        const ta = a[1].reduce((s, x) => s + x.instanceCount, 0);
+        const tb = b[1].reduce((s, x) => s + x.instanceCount, 0);
+        return tb - ta;
+    }).slice(0, 20)) {
+        const total = arr.reduce((s, x) => s + x.instanceCount, 0);
+        console.log(`\n• ${base} — ${total}`);
+        for (const e of arr.sort((a,b)=>b.instanceCount-a.instanceCount).slice(0,5)) {
+            const lib = e.libraryName || 'local/unpublished';
+            const v = e.variantName ? ` (${e.variantName})` : '';
+            console.log(`   - ${e.componentKey || 'local'}${v} — ${e.instanceCount} [${lib}]`);
         }
-        if (arr.length > 20) console.log(`   …and ${arr.length - 20} more`);
     }
 
-    console.log(`\nCSV written: ${out}`);
+    console.log(`\nCSV written: ${outPath}`);
 })().catch(err => {
     console.error('Failed:', err?.response?.data || err.message);
     process.exit(1);
